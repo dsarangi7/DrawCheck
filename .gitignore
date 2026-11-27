@@ -1,0 +1,13 @@
+# Company data — controlled / confidential drawings and MES exports never go to git
+Input pdf/
+Excel Data/
+Output/
+*.pdf
+*.xlsx
+
+# Local environment
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/

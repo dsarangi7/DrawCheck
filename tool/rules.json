@@ -1,0 +1,46 @@
+{
+  "_comment": "Rules per part-number prefix (first letter). Keys missing in a prefix fall back to _default. select: 'all' = every dimension is pre-selected, 'diamond' = only dimensions marked with the IQC key-characteristic diamond are pre-selected (if a drawing has no diamonds: those with their own tolerance). Tolerance order: tolerance written on the dimension > drawing note (harness length table / GB/T 1804-x) > title-block general tolerance.",
+  "_default": {
+    "family": "Part",
+    "item": "尺寸",
+    "tool": "数显卡尺",
+    "tool_by_size": [
+      {"max": 300, "tool": "数显卡尺"},
+      {"max": 1e9, "tool": "卷尺/直尺/卡尺"}
+    ],
+    "print_status": "2",
+    "min_length": 0.5,
+    "select": "diamond",
+    "general_tolerance_by_decimals": {"0": 0.5, "1": 0.1, "2": 0.05},
+    "extra_rows": [],
+    "extra_rows_if_note": [
+      {"keywords": ["耐压", "绝缘等级"], "item": "电性能", "spec": null, "tool": "绝缘耐压测试仪", "print_status": "1"}
+    ]
+  },
+  "H": {
+    "family": "Wiring harness",
+    "item": "长",
+    "tool": "直尺",
+    "tool_by_size": null,
+    "min_length": 25,
+    "select": "all",
+    "tolerance_bands": [
+      {"lo": 0,   "hi": 100, "upper": 5,  "lower": 0},
+      {"lo": 100, "hi": 500, "upper": 10, "lower": 0},
+      {"lo": 500, "hi": 1e9, "upper": 20, "lower": 0}
+    ],
+    "extra_rows": [
+      {"item": "导通性", "spec": null, "tool": "万用表", "print_status": "1"}
+    ],
+    "extra_rows_if_note": []
+  },
+  "P": {
+    "family": "Machined / formed part"
+  },
+  "W": {
+    "family": "Busbar / assembly"
+  },
+  "F": {
+    "family": "Fastener"
+  }
+}

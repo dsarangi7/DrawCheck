@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawing Review</title>
+<style>
+:root{
+  --bg:#f4f5f7; --panel:#ffffff; --line:#e3e5e9; --text:#1d2330; --muted:#6b7280;
+  --accent:#2563eb; --accent-weak:#e8efff; --ok:#15803d; --ok-weak:#e7f6ec;
+  --warn:#b45309; --warn-weak:#fff4dc; --danger:#b91c1c; --off:#9aa1ad;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);
+  font:13px/1.4 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px}
+button:hover:not(:disabled){border-color:#c5c9d1;background:#fafbfc}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.primary:hover:not(:disabled){background:#1d4fd7}
+button.on{background:var(--accent-weak);border-color:var(--accent);color:var(--accent)}
+input,select{border:1px solid var(--line);border-radius:5px;padding:4px 6px;background:#fff;min-width:0}
+input:focus,select:focus{outline:2px solid var(--accent-weak);border-color:var(--accent)}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+
+/* ---------- top bar */
+header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:15px;margin:0 8px 0 0;white-space:nowrap}
+header h1 span{color:var(--muted);font-weight:400}
+#drawingSel{max-width:420px;flex:1}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}
+.spacer{flex:1}
+
+/* ---------- main split */
+main{flex:1;display:flex;min-height:0}
+#viewerWrap{flex:1.2;position:relative;min-width:0;border-right:1px solid var(--line)}
+#viewport{position:absolute;inset:0;overflow:hidden;background:#d9dce1;cursor:grab}
+#viewport.panning{cursor:grabbing}
+#viewport.adding{cursor:crosshair}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#stage img{display:block;user-select:none;-webkit-user-drag:none;box-shadow:0 2px 14px rgba(0,0,0,.18)}
+#overlay{position:absolute;left:0;top:0;overflow:visible}
+.zone{fill:#5b6170;opacity:.13;pointer-events:none}
+.box{fill:rgba(21,128,61,.10);stroke:var(--ok);stroke-width:4;cursor:pointer}
+.box.check{fill:rgba(217,119,6,.16);stroke:#d97706}
+.box.manual{fill:rgba(37,99,235,.10);stroke:var(--accent);stroke-dasharray:10 6}
+.box.off{fill:rgba(255,255,255,.01);stroke:var(--off);stroke-width:3;stroke-dasharray:8 6}
+.box.off:hover{stroke:var(--accent);fill:rgba(37,99,235,.08)}
+.box.sel{stroke:var(--accent);stroke-width:7;stroke-dasharray:none;fill:rgba(37,99,235,.18)}
+.badge circle{fill:var(--ok)} .badge.check circle{fill:#d97706} .badge.manual circle,.badge.sel circle{fill:var(--accent)}
+.badge text{fill:#fff;font:700 26px "Segoe UI",sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.badge{cursor:pointer}
+#pageTabs{position:absolute;left:12px;top:12px;display:none;gap:4px;background:rgba(255,255,255,.95);padding:4px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.15);z-index:2}
+#pageTabs button{border:0;padding:5px 10px}
+#pageTabs button.on{background:var(--accent);color:#fff}
+#pageTabs small{opacity:.75;margin-left:4px}
+#viewTools{position:absolute;left:12px;bottom:12px;display:flex;gap:6px;background:rgba(255,255,255,.92);padding:6px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+#hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--text);color:#fff;padding:6px 12px;border-radius:6px;display:none;z-index:3}
+#busy,#empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(244,245,247,.88);font-size:14px;text-align:center;z-index:4}
+#empty{display:flex;color:var(--muted)}
+.spinner{width:34px;height:34px;border:4px solid #cfd5df;border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#dropHint{position:fixed;inset:0;background:rgba(37,99,235,.12);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;font-size:20px;color:var(--accent);z-index:10;pointer-events:none}
+
+/* ---------- right panel */
+#side{flex:1;min-width:700px;display:flex;flex-direction:column;background:var(--panel)}
+.section{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.ruleRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ruleRow b{margin-right:4px}
+.band{padding:2px 8px;border-radius:5px;background:var(--accent-weak);color:#1e3a8a;white-space:nowrap}
+.src{color:var(--muted)}
+.src.warn{color:var(--warn)}
+#tableWrap{flex:1;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{position:sticky;top:0;background:#f8f9fb;z-index:1;text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:6px 3px;border-bottom:1px solid var(--line);white-space:nowrap}
+th small{display:block;font-weight:400}
+td{padding:3px;border-bottom:1px solid #f0f1f4;vertical-align:middle}
+td input,td select{padding:3px 4px}
+tr.sel td{background:var(--accent-weak)}
+tr.check td{background:var(--warn-weak)}
+tr.check.sel td{background:#ffe8b8}
+tr.off td{color:var(--muted)}
+tr.off td input,tr.off td select{color:var(--muted);background:#fafafa}
+tr.off.sel td{background:#eef1f6}
+tr.sep td{background:#f8f9fb;color:var(--muted);font-weight:600;padding:9px 8px;border-top:1px solid var(--line);position:static}
+tr.sep td span{font-weight:400}
+td.use{width:26px;text-align:center}
+td.num{width:26px;text-align:center;font-weight:700;color:var(--muted);cursor:pointer}
+td.dia{width:16px;text-align:center;color:var(--accent);font-size:13px}
+td input{width:100%}
+input.n{width:58px;text-align:right}
+input.t{width:40px;text-align:right}
+td.calc{font-variant-numeric:tabular-nums;white-space:nowrap}
+td.spec{font-weight:600;white-space:nowrap}
+.from{display:block;font-size:11px;color:var(--accent);white-space:nowrap}
+.status{white-space:nowrap}
+.pill{display:inline-block;padding:2px 7px;border-radius:999px;font-size:12px;font-weight:600}
+.pill.ok{background:var(--ok-weak);color:var(--ok)}
+.pill.check{background:var(--warn);color:#fff;border:0}
+.pill.manual{background:var(--accent-weak);color:var(--accent)}
+.pill.off{background:#f0f1f4;color:var(--muted);font-weight:500}
+.acts{white-space:nowrap}
+.acts button{padding:2px 6px;border:0;background:none;color:var(--muted)}
+.acts button:hover{color:var(--text)}
+.acts button.del:hover{color:var(--danger)}
+#addBar{display:flex;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line)}
+footer{padding:10px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;background:#fbfbfc}
+.frow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.frow label{display:flex;align-items:center;gap:6px;color:var(--muted)}
+#summary{color:var(--muted)}
+#summary b.warn{color:var(--warn)}
+#result{display:none;padding:8px 10px;border-radius:6px;background:var(--ok-weak);color:var(--ok)}
+#result a{color:var(--ok);font-weight:600}
+#toast{position:fixed;right:16px;bottom:16px;background:var(--danger);color:#fff;padding:10px 14px;border-radius:8px;display:none;max-width:420px;z-index:20}
+</style>
+</head>
+<body>
+<header>
+  <h1>Drawing → MES <span>inspection list</span></h1>
+  <select id="drawingSel"><option value="">Choose a drawing…</option></select>
+  <button id="uploadBtn" title="Add drawing PDFs">Add PDF…</button>
+  <input id="fileIn" type="file" accept=".pdf" multiple hidden>
+  <button id="rereadBtn" disabled title="Run the reading again from scratch (discards edits)">Re-read</button>
+  <span class="spacer"></span>
+  <span id="partChips"></span>
+</header>
+
+<main>
+  <div id="viewerWrap">
+    <div id="viewport">
+      <div id="stage"><img id="page" alt=""><svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    </div>
+    <div id="pageTabs"></div>
+    <div id="viewTools">
+      <button id="zoomOut" title="Zoom out">−</button>
+      <button id="zoomFit" title="Fit page">Fit</button>
+      <button id="zoomIn" title="Zoom in">+</button>
+      <button id="zonesBtn" class="on" title="Grey = areas the tool ignores (tables, notes, title block)">Ignored areas</button>
+      <button id="offBtn" class="on" title="Dashed grey boxes = dimensions found but not in the list">Other dimensions</button>
+    </div>
+    <div id="hint">Click on the drawing where the missing dimension is · Esc to cancel</div>
+    <div id="empty"><div>Choose a drawing above, or drop a PDF anywhere on this window.</div></div>
+    <div id="busy"><div class="spinner"></div><div id="busyText">Reading drawing…</div></div>
+  </div>
+
+  <aside id="side">
+    <div class="section" id="ruleBox"><span class="src">No drawing loaded.</span></div>
+    <div id="addBar">
+      <button id="addDimBtn" disabled>+ Missing dimension</button>
+      <button id="addItemBtn" disabled>+ Check item (no dimension)</button>
+      <span class="spacer"></span>
+      <button id="confirmAllBtn" disabled title="Mark every yellow row as checked">Mark all checked</button>
+    </div>
+    <div id="tableWrap">
+      <table>
+        <thead><tr>
+          <th title="Use = goes into the MES list">Use</th><th>#</th><th title="◆ = IQC key characteristic on the drawing">◆</th>
+          <th>Item<small>检验项目</small></th><th>Nominal</th><th>+Tol</th><th>−Tol</th>
+          <th>Spec<small>规范/公差</small></th><th>Max</th><th>Min</th><th>Tool<small>检验工具</small></th>
+          <th>Input<small>输入值状态</small></th><th>Status</th><th></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <footer>
+      <div class="frow">
+        <label>IPQCId <input id="ipqcId" style="width:140px" placeholder="from MES"></label>
+        <label>Inspector <input id="inspector" style="width:140px" placeholder="your name"></label>
+        <span class="spacer"></span>
+        <span id="summary"></span>
+        <button id="exportBtn" class="primary" disabled>Approve &amp; export Excel</button>
+      </div>
+      <div id="result"></div>
+    </footer>
+  </aside>
+</main>
+
+<datalist id="items"><option>长</option><option>宽</option><option>厚</option><option>料厚</option><option>孔间距</option><option>孔边距</option><option>直径</option><option>导通性</option><option>电性能</option><option>扭力</option><option>材质</option><option>外观</option></datalist>
+<datalist id="tools"><option>直尺</option><option>卷尺</option><option>数显卡尺</option><option>卷尺/直尺/卡尺</option><option>万用表</option><option>绝缘耐压测试仪</option><option>扭力扳手</option><option>光谱仪</option><option>实配</option><option>目视</option></datalist>
+<div id="dropHint">Drop drawing PDF to add it</div>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const CHECK_SCORE = 0.85;
+let res = null, rows = [], selId = null, dirty = false, addMode = false, nextId = 1;
+let pages = [], curPage = null, showZones = true, showOff = true;
+const view = {s: 1, x: 0, y: 0, W: 1, H: 1};
+
+/* ------------------------------------------------ helpers */
+const fmt = v => (v === null || v === undefined || v === "" || isNaN(v)) ? "" : String(+(+v).toFixed(4));
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",6000); }
+async function api(url, opts={}){
+  const r = await fetch(url, opts);
+  const isJson = (r.headers.get("content-type")||"").includes("json");
+  const data = isJson ? await r.json() : null;
+  if(!r.ok) throw new Error((data && data.error) || r.statusText);
+  return data;
+}
+function esc(s){ return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+const used = r => r.include !== false;
+const needsCheck = r => used(r) && r.kind==="dim" && !r.manual && !r.confirmed && (r.score ?? 1) < CHECK_SCORE;
+const hasNom = r => r.nominal !== "" && r.nominal !== null && r.nominal !== undefined && !isNaN(+r.nominal);
+const pageOf = r => r.page || res.stem;
+const pageInfo = stem => pages.find(p=>p.stem===stem) || pages[0];
+
+function tolFor(nom, text){
+  if(res.bands){
+    for(const b of res.bands) if(nom >= b.lo && nom < b.hi) return [b.upper, b.lower];
+    return [0,0];
+  }
+  if(res.gbt){
+    const lim=[3,6,30,120,400,1000,2000,4000];
+    const tab={f:[.05,.05,.1,.15,.2,.3,.5,null],m:[.1,.1,.2,.3,.5,.8,1.2,2],c:[.2,.3,.5,.8,1.2,2,3,4],v:[null,.5,1,1.5,2.5,4,6,8]}[res.gbt];
+    for(let i=0;i<lim.length;i++) if(nom<=lim[i] && tab[i]) return [tab[i],tab[i]];
+  }
+  const dec = (String(text).split(".")[1]||"").length;
+  const g = res.general_tolerance || {"0":0.5,"1":0.1,"2":0.05};
+  const t = g[String(Math.min(dec,2))] ?? 0.5;
+  return [t,t];
+}
+function specOf(r){
+  if(!hasNom(r)) return r.spec || "";
+  const v=(r.prefix||"")+fmt(r.nominal), u=+r.upper||0, l=+r.lower||0;
+  if(u===l && u) return `${v}±${fmt(u)}`;
+  if(l===0) return `${v}+${fmt(u)}`;
+  return `${v}+${fmt(u)}/-${fmt(l)}`;
+}
+const sameSpec = (a,b) => hasNom(a)&&hasNom(b) && +a.nominal===+b.nominal && (+a.upper||0)===(+b.upper||0) && (+a.lower||0)===(+b.lower||0);
+
+/* ------------------------------------------------ drawings list / upload */
+async function loadList(selectName){
+  const list = await api("/api/drawings");
+  const sel = $("#drawingSel"), keep = selectName ?? sel.value;
+  const label = {new:"", read:" · read", exported:" · ✓ exported"};
+  sel.innerHTML = `<option value="">Choose a drawing…</option>` +
+    list.map(d=>`<option value="${esc(d.pdf)}">${esc(d.stem)}${label[d.status]}</option>`).join("");
+  sel.value = keep || "";
+}
+async function uploadFiles(files){
+  const pdfs = [...files].filter(f=>f.name.toLowerCase().endsWith(".pdf"));
+  if(!pdfs.length) return toast("Only PDF drawings can be added.");
+  const fd = new FormData(); pdfs.forEach(f=>fd.append("file", f));
+  try{
+    const r = await api("/api/upload", {method:"POST", body:fd});
+    await loadList(r.saved[0]);
+    if(confirmLeave()) openDrawing(r.saved[0]);
+  }catch(e){ toast("Upload failed: "+e.message); }
+}
+function confirmLeave(){ return !dirty || confirm("You have unsaved changes on this drawing. Discard them?"); }
+
+$("#uploadBtn").onclick = ()=>$("#fileIn").click();
+$("#fileIn").onchange = e => { uploadFiles(e.target.files); e.target.value=""; };
+$("#drawingSel").onchange = e => {
+  const v=e.target.value;
+  if(!v) return;
+  if(!confirmLeave()){ e.target.value = res ? res.pdf : ""; return; }
+  openDrawing(v);
+};
+$("#rereadBtn").onclick = ()=>{ if(res && confirm("Read the drawing again from scratch? Your edits on this drawing are discarded.")) openDrawing(res.pdf, true); };
+
+let dragDepth=0;
+addEventListener("dragenter", e=>{ if([...e.dataTransfer.types].includes("Files")){ dragDepth++; $("#dropHint").style.display="flex"; }});
+addEventListener("dragleave", ()=>{ if(--dragDepth<=0){ dragDepth=0; $("#dropHint").style.display="none"; }});
+addEventListener("dragover", e=>e.preventDefault());
+addEventListener("drop", e=>{ e.preventDefault(); dragDepth=0; $("#dropHint").style.display="none"; if(e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); });
+addEventListener("beforeunload", e=>{ if(dirty){ e.preventDefault(); e.returnValue=""; }});
+
+/* ------------------------------------------------ open / analyze */
+async function openDrawing(pdf, force=false){
+  $("#empty").style.display="none";
+  $("#busy").style.display="flex";
+  const t0=Date.now(); const tick=setInterval(()=>{
+    $("#busyText").textContent = `Reading drawing… ${Math.round((Date.now()-t0)/1000)} s (first read of a scan takes about a minute per page)`;
+  },500);
+  try{
+    res = await api("/api/analyze", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({pdf, force})});
+  }catch(e){ toast("Could not read drawing: "+e.message); res=null; }
+  clearInterval(tick); $("#busy").style.display="none";
+  if(!res){ $("#empty").style.display="flex"; return; }
+  pages = res.pages && res.pages.length ? res.pages : [{stem:res.stem, part_no:res.part_no, image_size:res.image_size, exclude:res.exclude}];
+  rows = res.rows.map((r,i)=>({...r, id: nextId++, order: r.order ?? i, include: r.include !== false,
+    confirmed: r.confirmed ?? !!res.approved, manual: !!r.manual, tolManual: !!r.tolManual}));
+  selId = null; dirty = false;
+  $("#drawingSel").value = res.pdf;
+  $("#ipqcId").value = res.ipqc_id || "";
+  $("#rereadBtn").disabled = $("#addDimBtn").disabled = $("#addItemBtn").disabled = false;
+  renderInfo();
+  showResult(res.approved ? `Exported by <b>${esc(res.approved.by)}</b> at ${esc(res.approved.at.replace("T"," "))} — <a href="/api/download/${encodeURIComponent(res.stem)}.xlsx">download Excel</a>. Edit and approve again to replace it.` : "");
+  // open on the page that holds most of the list (for an assembly: the sub-part drawing)
+  const count = s => rows.filter(r=>used(r) && r.pts && pageOf(r)===s).length;
+  const start = pages.reduce((a,p)=> count(p.stem) > count(a.stem) ? p : a, pages[0]);
+  curPage = null; showPage(start.stem);
+  render();
+  loadList(res.pdf);
+}
+
+function showPage(stem, then){
+  if(curPage === stem){ then && then(); return; }
+  curPage = stem;
+  const img=$("#page");
+  img.onload = ()=>{ view.W=img.naturalWidth; view.H=img.naturalHeight; setupOverlay(); fit(); renderOverlay(); then && then(); };
+  img.src = `/api/page/${encodeURIComponent(stem)}.jpg?t=${Date.now()}`;
+  renderTabs();
+}
+function renderTabs(){
+  const el=$("#pageTabs");
+  if(pages.length<2){ el.style.display="none"; return; }
+  el.style.display="flex";
+  el.innerHTML = pages.map(p=>{
+    const n = rows.filter(r=>used(r) && pageOf(r)===p.stem && r.kind==="dim").length;
+    return `<button data-stem="${esc(p.stem)}" class="${p.stem===curPage?"on":""}" title="${esc(p.pdf||"")}">${esc(p.part_no||p.stem)}<small>${p.sub_part?"sub-part":"this drawing"} · ${n}</small></button>`;
+  }).join("");
+}
+$("#pageTabs").addEventListener("click", e=>{ const b=e.target.closest("button[data-stem]"); if(b) showPage(b.dataset.stem); });
+
+function renderInfo(){
+  $("#partChips").innerHTML = `<span class="chip">${esc(res.part_no)}</span> <span class="chip">${esc(res.family)}</span> <span class="chip">${res.scanned?"Scanned PDF · OCR":"CAD PDF · text"}</span>`;
+  let h = `<div class="ruleRow"><b>Tolerance</b>`;
+  if(res.bands){
+    h += res.bands.map(b=>`<span class="band">${fmt(b.lo)} ≤ L ${b.hi>=1e8?"":"< "+fmt(b.hi)} → ${b.lower? "+"+fmt(b.upper)+"/−"+fmt(b.lower) : "+"+fmt(b.upper)}</span>`).join("");
+    const fromNote = (res.band_source||"").startsWith("drawing");
+    h += `<span class="src ${fromNote?"":"warn"}">${fromNote ? "read from the drawing's own note" : "default rule — the note on the drawing could not be read, please verify"}</span>`;
+  }else{
+    h += `<span class="band">written on the dimension</span>`;
+    if(res.gbt) h += `<span class="band">else GB/T 1804-${esc(res.gbt)}</span><span class="src">from the drawing notes</span>`;
+    else { const g=res.general_tolerance||{}; h += `<span class="band">else X ±${fmt(g["0"])} · X.X ±${fmt(g["1"])} · X.XX ±${fmt(g["2"])}</span><span class="src">title block</span>`; }
+  }
+  h += `</div>`;
+  if(res.select==="diamond") h += `<div class="ruleRow"><b>Pre-selected</b><span class="src">dimensions marked ◆ (IQC key characteristic); each value + tolerance once. The rest are listed below the line — tick “Use” to add.</span></div>`;
+  const kids=(res.children||[]);
+  if(kids.length) h += `<div class="ruleRow"><b>Sub-parts</b>${kids.map(k=>`<span class="band" style="${k.found?"":"background:#fde2e1;color:#991b1b"}">${esc(k.part_no)} ${k.found?"· merged":"· PDF not in folder"}</span>`).join("")}</div>`;
+  $("#ruleBox").innerHTML = h;
+}
+
+/* ------------------------------------------------ table */
+function render(){ renderTable(); renderOverlay(); renderSummary(); renderTabs(); }
+
+function numbering(){
+  const m=new Map(); let n=0;
+  rows.forEach(r=>{ if(used(r)) m.set(r.id, ++n); });
+  return m;
+}
+function offReason(r, nums){
+  if(r.duplicate || rows.some(o=>used(o) && o!==r && sameSpec(o,r))){
+    const o = rows.find(o=>used(o) && o!==r && sameSpec(o,r));
+    return o ? `same as #${nums.get(o.id)}` : "duplicate";
+  }
+  if(pages.length>1 && pageOf(r)===res.stem && r.kind==="dim") return "assembly dim";
+  if(res.select==="diamond" && !r.diamond) return "not ◆";
+  return "not selected";
+}
+function rowHtml(r, nums){
+  const on=used(r), chk=needsCheck(r), hn=hasNom(r), n=nums.get(r.id);
+  const status = !on ? `<span class="pill off">${esc(offReason(r,nums))}</span>`
+    : r.kind!=="dim" ? `<span class="pill ok">fixed item</span>`
+    : r.manual ? `<span class="pill manual">added</span>`
+    : chk ? `<button class="pill check" data-act="confirm" title="OCR read “${esc(r.ocr_text)}”. Compare with the drawing, fix the number if needed, then click.">Check ✓</button>`
+    : `<span class="pill ok" title="OCR read “${esc(r.ocr_text||"")}”">✓ ok</span>`;
+  const from = pages.length>1 && r.src && pageOf(r)!==res.stem ? `<span class="from">${esc(r.src)}</span>` : "";
+  return `<tr data-id="${r.id}" class="${r.id===selId?"sel":""} ${chk?"check":""} ${on?"":"off"}">
+    <td class="use"><input type="checkbox" data-act="use" ${on?"checked":""} title="${on?"In the MES list — untick to remove":"Tick to add to the MES list"}"></td>
+    <td class="num" title="${r.pts?"Show on drawing":""}">${on?n:"–"}</td>
+    <td class="dia">${r.diamond?"◆":""}</td>
+    <td><input data-f="item" list="items" value="${esc(r.item)}" style="width:60px">${from}</td>
+    <td><input class="n" data-f="nominal" inputmode="decimal" value="${esc(hn?fmt(r.nominal):"")}" placeholder="${r.kind==="dim"?"?":"—"}"></td>
+    <td><input class="t" data-f="upper" inputmode="decimal" value="${hn?esc(fmt(r.upper)):""}" ${hn?"":"disabled"}></td>
+    <td><input class="t" data-f="lower" inputmode="decimal" value="${hn?esc(fmt(r.lower)):""}" ${hn?"":"disabled"}></td>
+    <td class="spec" title="${esc(r.tol_source?("Tolerance: "+r.tol_source):"")}">${hn ? esc(specOf(r)) : `<input data-f="spec" value="${esc(r.spec||"")}" placeholder="text / blank" style="width:80px">`}</td>
+    <td class="calc">${hn?fmt(+r.nominal + (+r.upper||0)):""}</td>
+    <td class="calc">${hn?fmt(+r.nominal - (+r.lower||0)):""}</td>
+    <td><input data-f="tool" list="tools" value="${esc(r.tool)}" style="width:84px"></td>
+    <td><select data-f="print_status"><option value="2" ${r.print_status!="1"?"selected":""}>Value</option><option value="1" ${r.print_status=="1"?"selected":""}>OK/NG</option></select></td>
+    <td class="status">${status}</td>
+    <td class="acts">${on?`<button data-act="up" title="Move up">↑</button><button data-act="down" title="Move down">↓</button>`:""}<button class="del" data-act="del" title="Delete row">✕</button></td>
+  </tr>`;
+}
+function renderTable(){
+  const nums=numbering();
+  const inList = rows.filter(used), others = rows.filter(r=>!used(r)).sort((a,b)=>a.order-b.order);
+  let h = inList.map(r=>rowHtml(r,nums)).join("");
+  if(others.length){
+    h += `<tr class="sep"><td colspan="14">Also found on the drawing (${others.length}) <span>— not in the MES list. Tick “Use” to add a row.</span></td></tr>`;
+    h += others.map(r=>rowHtml(r,nums)).join("");
+  }
+  $("#rows").innerHTML = h;
+}
+function rowOf(el){ const tr=el.closest("tr"); return tr && rows.find(r=>r.id==tr.dataset.id); }
+
+function setUse(r, on){
+  r.include = on; dirty = true;
+  const i = rows.indexOf(r); rows.splice(i,1);
+  if(on){
+    // a dimension goes after the last ticked dimension (fixed check items stay at the bottom);
+    // a check item goes after the last ticked row
+    let last = -1;
+    rows.forEach((x,k)=>{ if(used(x) && (r.kind!=="dim" || x.kind==="dim")) last=k; });
+    if(last<0 && r.kind==="dim"){ const f=rows.findIndex(used); last = (f<0 ? rows.length : f) - 1; }
+    rows.splice(last+1,0,r);
+  } else rows.push(r);
+  render();
+}
+
+$("#rows").addEventListener("input", e=>{
+  const f=e.target.dataset.f, r=rowOf(e.target); if(!f||!r) return;
+  r[f]=e.target.value; dirty=true;
+  if(f==="nominal" && hasNom(r) && !r.tolManual){ [r.upper,r.lower]=tolFor(+r.nominal, e.target.value); r.tol_source = "rule"; }
+  if(f==="upper"||f==="lower"){ r.tolManual=true; r.tol_source="typed in"; }
+  if(["nominal","upper","lower"].includes(f)){
+    if(f==="nominal" && r.kind==="dim" && !r.manual) r.confirmed=true;   // typing the number = checked it
+    const tr=e.target.closest("tr"), hn=hasNom(r);
+    if(hn === !!tr.querySelector("td.spec input")) { renderKeepFocus(e.target); return; }
+    tr.querySelector("[data-f=upper]").value = hn?fmt(r.upper):""; tr.querySelector("[data-f=lower]").value = hn?fmt(r.lower):"";
+    tr.querySelector("[data-f=upper]").disabled = tr.querySelector("[data-f=lower]").disabled = !hn;
+    tr.querySelector("td.spec").textContent = specOf(r);
+    const c=tr.querySelectorAll("td.calc");
+    c[0].textContent = hn?fmt(+r.nominal+(+r.upper||0)):""; c[1].textContent = hn?fmt(+r.nominal-(+r.lower||0)):"";
+    tr.classList.toggle("check", needsCheck(r));
+    if(f==="nominal" && used(r) && !needsCheck(r) && r.kind==="dim") tr.querySelector(".status").innerHTML = r.manual?`<span class="pill manual">added</span>`:`<span class="pill ok">✓ ok</span>`;
+    renderOverlay(); renderSummary();
+  }
+});
+$("#rows").addEventListener("change", e=>{
+  const r=rowOf(e.target); if(!r) return;
+  if(e.target.dataset.f==="print_status"){ r.print_status=e.target.value; dirty=true; }
+  if(e.target.dataset.act==="use"){ selId=r.id; setUse(r, e.target.checked); }
+});
+function renderKeepFocus(input){
+  const id=rowOf(input).id, f=input.dataset.f, pos=input.selectionStart;
+  render();
+  const el=document.querySelector(`tr[data-id="${id}"] [data-f="${f}"]`);
+  if(el){ el.focus(); try{el.setSelectionRange(pos,pos);}catch(_){} }
+}
+$("#rows").addEventListener("click", e=>{
+  const r=rowOf(e.target); if(!r) return;
+  const act=e.target.dataset.act, i=rows.indexOf(r);
+  if(act==="use") return;
+  if(act==="confirm"){ r.confirmed=true; dirty=true; render(); return; }
+  if(act==="del"){ if(confirm(`Delete this row (${r.item} ${specOf(r)})?`)){ rows.splice(i,1); dirty=true; if(selId===r.id) selId=null; render(); } return; }
+  const inList=rows.filter(used), j=inList.indexOf(r);
+  if(act==="up" && j>0){ const o=inList[j-1], oi=rows.indexOf(o); [rows[oi],rows[i]]=[rows[i],rows[oi]]; dirty=true; render(); return; }
+  if(act==="down" && j>=0 && j<inList.length-1){ const o=inList[j+1], oi=rows.indexOf(o); [rows[oi],rows[i]]=[rows[i],rows[oi]]; dirty=true; render(); return; }
+  if(selId!==r.id){ select(r.id, e.target.closest("td.num") ? "zoom" : "pan"); }
+  else if(e.target.closest("td.num") && r.pts) showPage(pageOf(r), ()=>focusBox(r, true));
+});
+$("#rows").addEventListener("focusin", e=>{ const r=rowOf(e.target); if(r && selId!==r.id && e.target.dataset.act!=="use") select(r.id,"pan",false); });
+
+function select(id, how, rerenderTable=true){
+  selId=id;
+  if(rerenderTable) renderTable();
+  else document.querySelectorAll("#rows tr").forEach(tr=>tr.classList.toggle("sel", tr.dataset.id==id));
+  const r=rows.find(x=>x.id===id);
+  if(r && r.pts && how) showPage(pageOf(r), ()=>{ renderOverlay(); focusBox(r, how==="zoom"); });
+  else renderOverlay();
+}
+
+function renderSummary(){
+  const inList=rows.filter(used), dims=inList.filter(r=>r.kind==="dim").length, chk=rows.filter(needsCheck).length;
+  const missing=inList.filter(r=>r.kind==="dim" && !hasNom(r)).length, off=rows.length-inList.length;
+  let s=`<b>${inList.length}</b> rows to MES (${dims} dimension${dims===1?"":"s"})`;
+  if(off) s+=` · ${off} more found`;
+  if(chk) s+=` · <b class="warn">${chk} to check</b>`;
+  if(missing) s+=` · <b class="warn">${missing} without number</b>`;
+  $("#summary").innerHTML = res ? s : "";
+  $("#confirmAllBtn").disabled = !chk;
+  const ok = res && inList.length && !chk && !missing && $("#inspector").value.trim();
+  $("#exportBtn").disabled = !ok;
+  $("#exportBtn").title = !res ? "" : !inList.length ? "No rows ticked" : chk ? "Check the yellow rows first" : missing ? "Every dimension row needs a number" : !$("#inspector").value.trim() ? "Enter your name" : "";
+}
+
+/* ------------------------------------------------ add rows */
+function setAddMode(on){
+  addMode=on; $("#viewport").classList.toggle("adding",on); $("#addDimBtn").classList.toggle("on",on);
+  $("#hint").style.display = on?"block":"none";
+}
+$("#addDimBtn").onclick = ()=>setAddMode(!addMode);
+$("#addItemBtn").onclick = ()=>{
+  const r={id:nextId++, order:1e6+nextId, kind:"extra", item:"", nominal:"", spec:"", tool:"", print_status:"1", manual:true, confirmed:true, include:true, page:res.stem, src:res.part_no};
+  rows.splice(rows.filter(used).length,0,r); dirty=true; selId=r.id; render();
+  const el=document.querySelector(`tr[data-id="${r.id}"] [data-f=item]`); el.focus(); el.scrollIntoView({block:"nearest"});
+};
+$("#confirmAllBtn").onclick = ()=>{
+  const n=rows.filter(needsCheck).length;
+  if(confirm(`Mark ${n} yellow row(s) as checked? Only do this after comparing each one with the drawing.`)){
+    rows.forEach(r=>{ if(needsCheck(r)) r.confirmed=true; }); dirty=true; render();
+  }
+};
+addEventListener("keydown", e=>{ if(e.key==="Escape" && addMode) setAddMode(false); });
+
+function addAt(px,py){
+  const s=24, pts=[[px-s*1.6,py-s],[px+s*1.6,py-s],[px+s*1.6,py+s],[px-s*1.6,py+s]];
+  const p=pageInfo(curPage);
+  const r={id:nextId++, order:1e6+nextId, kind:"dim", item:res.defaults.item, nominal:"", upper:"", lower:"", tool:res.defaults.tool,
+           print_status:res.defaults.print_status, pts, manual:true, confirmed:true, tolManual:false, include:false,
+           page:curPage, src:p.part_no};
+  rows.push(r); selId=r.id; setAddMode(false); setUse(r, true);
+  const el=document.querySelector(`tr[data-id="${r.id}"] [data-f=nominal]`); el.focus(); el.scrollIntoView({block:"nearest"});
+}
+
+/* ------------------------------------------------ viewer */
+const vp=$("#viewport"), stage=$("#stage"), svg=$("#overlay");
+function setupOverlay(){ svg.setAttribute("viewBox",`0 0 ${view.W} ${view.H}`); svg.setAttribute("width",view.W); svg.setAttribute("height",view.H); }
+function applyView(){ stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.s})`; }
+function fitScale(){ return Math.min(vp.clientWidth/view.W, vp.clientHeight/view.H)*0.97; }
+function fit(){ view.s=fitScale(); view.x=(vp.clientWidth-view.W*view.s)/2; view.y=(vp.clientHeight-view.H*view.s)/2; applyView(); }
+function zoomAt(f, cx=vp.clientWidth/2, cy=vp.clientHeight/2){
+  const ns=Math.max(fitScale()*0.5, Math.min(3, view.s*f));
+  view.x = cx-(cx-view.x)*ns/view.s; view.y = cy-(cy-view.y)*ns/view.s; view.s=ns; applyView();
+}
+function bbox(pts){ const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]); return {x0:Math.min(...xs),x1:Math.max(...xs),y0:Math.min(...ys),y1:Math.max(...ys)}; }
+function focusBox(r, zoom){
+  const b=bbox(r.pts), cx=(b.x0+b.x1)/2, cy=(b.y0+b.y1)/2;
+  if(zoom) view.s=Math.max(view.s, Math.min(1.1, fitScale()*3.2));
+  view.x = vp.clientWidth/2 - cx*view.s; view.y = vp.clientHeight/2 - cy*view.s;
+  stage.style.transition="transform .25s ease"; applyView(); setTimeout(()=>stage.style.transition="",260);
+}
+function renderOverlay(){
+  if(!res || view.W<=1){ svg.innerHTML=""; return; }
+  const nums=numbering(), p=pageInfo(curPage);
+  let h="";
+  if(showZones) h += (p.exclude||[]).map(z=>`<rect class="zone" x="${z[0]}" y="${z[1]}" width="${Math.max(0,Math.min(z[2],view.W)-z[0])}" height="${Math.max(0,Math.min(z[3],view.H)-z[1])}"/>`).join("");
+  const mine = rows.filter(r=>r.pts && pageOf(r)===curPage);
+  // unticked first so the list rows are drawn on top
+  [...mine.filter(r=>!used(r)), ...mine.filter(used)].forEach(r=>{
+    const on=used(r);
+    if(!on && !showOff && r.id!==selId) return;
+    const cls = r.id===selId ? "sel" : !on ? "off" : needsCheck(r) ? "check" : r.manual ? "manual" : "";
+    const b=bbox(r.pts), pad=6, poly=r.pts.map(q=>q.join(",")).join(" ");
+    h += `<g data-id="${r.id}"><polygon class="box ${cls}" points="${poly}"><title>${esc(specOf(r))}${on?"":" — not in the list, click to see it in the table"}</title></polygon>`;
+    if(on) h += `<g class="badge ${cls}" transform="translate(${b.x1+pad+20},${b.y0-pad-20})"><circle r="24"/><text>${nums.get(r.id)}</text></g>`;
+    h += `</g>`;
+  });
+  svg.innerHTML=h;
+}
+svg.addEventListener("pointerdown", e=>{ if(e.target.closest("g[data-id]")) e.stopPropagation(); });
+svg.addEventListener("click", e=>{
+  const g=e.target.closest("g[data-id]"); if(!g || addMode) return;
+  const id=+g.dataset.id; select(id, null);
+  const tr=document.querySelector(`tr[data-id="${id}"]`); tr && tr.scrollIntoView({block:"nearest", behavior:"smooth"});
+  const r=rows.find(x=>x.id===id);
+  const inp=tr && tr.querySelector(used(r)?"[data-f=nominal]":"[data-act=use]"); inp && inp.focus({preventScroll:true});
+});
+let drag=null;
+vp.addEventListener("pointerdown", e=>{ if(e.button!==0||!res) return; drag={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,moved:false}; vp.setPointerCapture(e.pointerId); });
+vp.addEventListener("pointermove", e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  if(Math.abs(dx)+Math.abs(dy)>4){ drag.moved=true; vp.classList.add("panning"); }
+  if(drag.moved){ view.x=drag.vx+dx; view.y=drag.vy+dy; applyView(); } });
+vp.addEventListener("pointerup", e=>{
+  if(drag && !drag.moved && addMode){ const r=vp.getBoundingClientRect(); addAt((e.clientX-r.left-view.x)/view.s, (e.clientY-r.top-view.y)/view.s); }
+  drag=null; vp.classList.remove("panning");
+});
+vp.addEventListener("wheel", e=>{ if(!res) return; e.preventDefault(); const r=vp.getBoundingClientRect(); zoomAt(e.deltaY<0?1.15:1/1.15, e.clientX-r.left, e.clientY-r.top); }, {passive:false});
+$("#zoomIn").onclick=()=>zoomAt(1.3); $("#zoomOut").onclick=()=>zoomAt(1/1.3); $("#zoomFit").onclick=fit;
+$("#zonesBtn").onclick=()=>{ showZones=!showZones; $("#zonesBtn").classList.toggle("on",showZones); renderOverlay(); };
+$("#offBtn").onclick=()=>{ showOff=!showOff; $("#offBtn").classList.toggle("on",showOff); renderOverlay(); };
+new ResizeObserver(()=>{ if(res && view.s<=fitScale()*1.01) fit(); }).observe(vp);
+
+/* ------------------------------------------------ export */
+try{ $("#inspector").value = localStorage.getItem("inspector")||""; }catch(_){}
+$("#inspector").addEventListener("input", ()=>{ try{ localStorage.setItem("inspector",$("#inspector").value.trim()); }catch(_){} renderSummary(); });
+function showResult(html){ const el=$("#result"); el.innerHTML=html; el.style.display=html?"block":"none"; }
+$("#exportBtn").onclick = async ()=>{
+  const body={pdf:res.pdf, inspector:$("#inspector").value.trim(), ipqc_id:$("#ipqcId").value.trim(),
+    rows: rows.map(r=>({...r, spec: hasNom(r)?specOf(r):(r.spec||null)}))};
+  if(!body.ipqc_id && !confirm("IPQCId is empty. Export anyway?")) return;
+  $("#exportBtn").disabled=true;
+  try{
+    const out = await api("/api/export", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+    dirty=false; res.approved=out.approved;
+    showResult(`✓ Approved by <b>${esc(out.approved.by)}</b> — ${out.rows} rows written to <b>Output\\${esc(out.excel)}</b>. <a href="/api/download/${encodeURIComponent(out.excel)}">Download Excel</a> to import into MES.`);
+    loadList(res.pdf);
+  }catch(e){ toast("Export failed: "+e.message); }
+  renderSummary();
+};
+
+loadList();
+</script>
+</body>
+</html>
